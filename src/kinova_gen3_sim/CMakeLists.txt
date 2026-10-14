@@ -19,6 +19,10 @@ if(BUILD_TESTING)
     TIMEOUT 120
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
   )
+  ament_add_pytest_test(test_mujoco_models test/test_mujoco_models.py
+    TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  )
   ament_lint_auto_find_test_dependencies()
 endif()
 
