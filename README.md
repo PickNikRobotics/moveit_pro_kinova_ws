@@ -19,7 +19,7 @@ kinova_gen3_mock  →  kinova_gen3_hw
 - `kinova_gen3_hw` — real Kinova Kortex hardware.
   Inherits from `kinova_gen3_mock` and overrides only `additional_driver_launch_file`, `robot_ip`, `use_fake_hardware`, `fake_sensor_commands`, the startup controller list (to activate `fault_controller`), and `joint_limits` (which caps every joint at 1.0 rad/s rather than the datasheet maximum).
   Set `robot_ip` for your robot before running.
-- `kinova_pstop_manager` — helper node for Kortex protective-stop events, started by `kinova_gen3_mock`'s `launch/robot_drivers_to_persist.launch.py`, which only `kinova_gen3_hw` selects as its `additional_driver_launch_file`.
+- `kinova_pstop_manager` — helper node for Kortex protective-stop events, started by `kinova_gen3_hw`'s `launch/robot_drivers_to_persist.launch.py`, which is its `additional_driver_launch_file`. `kinova_gen3_mock` runs its simulated fault source instead.
 
 `kinova_gen3_sim` is present but **not functional** — see [Known gaps](#known-gaps).
 

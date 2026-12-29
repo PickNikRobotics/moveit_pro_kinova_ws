@@ -7,8 +7,8 @@
 #  hardware. Adjust robot_ip below for your robot.
 #
 #  additional_driver_launch_file is always included, so this config overrides the
-#  mock drivers kinova_gen3_mock ships with kinova_gen3_mock's real-hardware
-#  launch, which is what starts the Kortex protective-stop manager.
+#  mock drivers kinova_gen3_mock ships with its own real-hardware launch, which is
+#  what starts the Kortex protective-stop manager.
 #
 ###############################################################
 
@@ -21,7 +21,7 @@ runtime_launch_file:
 hardware:
   # Real-hardware drivers, replacing the mock drivers the base config ships.
   additional_driver_launch_file:
-    package: "kinova_gen3_mock"
+    package: "kinova_gen3_hw"
     path: "launch/robot_drivers_to_persist.launch.py"
 
   robot_description:
