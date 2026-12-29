@@ -76,9 +76,8 @@ private:
   rclcpp::TimerBase::SharedPtr fault_status_timer_;
   std::atomic<bool> in_fault_;
 
-  // Whether the fault controller has published at least once. Until it has, the
-  // staleness watchdog in publishFaultStatus() has no baseline to compare against,
-  // and it is suppressed for at most kStartupGracePeriodSec.
+  // Whether the fault controller has published at least once. Until it has,
+  // publishFaultStatus() holds the status back for at most startup_grace_period_sec.
   std::atomic<bool> fault_status_received_;
 
   // How long after startup the fault controller may not have published yet, from
