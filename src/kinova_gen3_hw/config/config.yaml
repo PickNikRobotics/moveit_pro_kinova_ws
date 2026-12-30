@@ -44,9 +44,12 @@ ros2_control:
   controllers_active_at_startup:
     - "joint_state_broadcaster"
     - "fault_controller"
+    # Move robotiq_gripper_controller here from controllers_not_managed when the
+    # gripper urdf_param selects robotiq_2f_85.
   # Replaces the inherited list too, which names fault_controller because
   # kinova_gen3_mock does not start it.
-  controllers_not_managed: []
+  controllers_not_managed:
+    - "robotiq_gripper_controller"
 
 moveit_params:
   # Real hardware runs slower than the datasheet maximum kinova_gen3_mock

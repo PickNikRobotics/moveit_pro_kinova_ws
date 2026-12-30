@@ -28,7 +28,10 @@ import pytest
 import yaml
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 
-SCENE = Path(__file__).resolve().parents[1] / "description" / "mujoco" / "scene.xml"
+MUJOCO_DIR = Path(__file__).resolve().parents[1] / "description" / "mujoco"
+# The 2F-85 adds mass at the wrist, and dampratio derives each actuator's damping
+# from the compiled inertia, so the gripper scene gets its own replay.
+SCENES = ["scene.xml", "scene_robotiq_2f_85.xml"]
 ARM_JOINTS = [f"joint_{index}" for index in range(1, 8)]
 MOVE_DISTANCE = 0.8
 SETTLE_TIME = 0.5
@@ -102,7 +105,9 @@ def _trapezoid(start: np.ndarray, target: np.ndarray):
     return duration, reference
 
 
-MODEL = mujoco.MjModel.from_xml_path(str(SCENE))
+MODELS = {
+    scene: mujoco.MjModel.from_xml_path(str(MUJOCO_DIR / scene)) for scene in SCENES
+}
 MOVES = _moves(_home())
 
 
@@ -114,17 +119,22 @@ def test_tolerance_and_moves_were_found() -> None:
 
 @pytest.mark.parametrize("real_time_factor", [1.0, 0.75])
 @pytest.mark.parametrize("move", sorted(MOVES))
-def test_move_tracks_within_path_tolerance(move: str, real_time_factor: float) -> None:
-    data = mujoco.MjData(MODEL)
-    addresses = [MODEL.jnt_qposadr[MODEL.joint(name).id] for name in ARM_JOINTS]
-    actuators = [MODEL.actuator(name).id for name in ARM_JOINTS]
+@pytest.mark.parametrize("scene", SCENES)
+def test_move_tracks_within_path_tolerance(
+    scene: str, move: str, real_time_factor: float
+) -> None:
+    model = MODELS[scene]
+    data = mujoco.MjData(model)
+    mujoco.mj_resetDataKeyframe(model, data, model.key("default").id)
+    addresses = [model.jnt_qposadr[model.joint(name).id] for name in ARM_JOINTS]
+    actuators = [model.actuator(name).id for name in ARM_JOINTS]
     start, target = MOVES[move]
     for pose in (target, start):
         data.qpos[addresses] = pose
-        mujoco.mj_forward(MODEL, data)
+        mujoco.mj_forward(model, data)
         assert (
             data.ncon == 0
-        ), f"{move} starts or ends in contact, so it would not test tracking"
+        ), f"{move} starts or ends in contact in {scene}, so it would not test tracking"
     data.ctrl[actuators] = start
     duration, reference = _trapezoid(start, target)
 
@@ -132,13 +142,13 @@ def test_move_tracks_within_path_tolerance(move: str, real_time_factor: float) -
     while data.time / real_time_factor < duration:
         command = reference(data.time / real_time_factor)
         data.ctrl[actuators] = command
-        mujoco.mj_step(MODEL, data)
+        mujoco.mj_step(model, data)
         assert np.isfinite(data.qpos).all() and np.isfinite(data.qvel).all()
         peak_error = np.maximum(peak_error, np.abs(command - data.qpos[addresses]))
     settle_end = data.time + SETTLE_TIME
     while data.time < settle_end:
         data.ctrl[actuators] = target
-        mujoco.mj_step(MODEL, data)
+        mujoco.mj_step(model, data)
 
     assert peak_error.max() < PATH_TOLERANCE, dict(zip(ARM_JOINTS, peak_error.round(4)))
     goal_error = np.abs(target - data.qpos[addresses])
