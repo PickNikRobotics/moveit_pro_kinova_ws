@@ -17,9 +17,12 @@
     (c) 2013, ROS-Industrial; see assets/robotiq_2f85/LICENSE). Modified by
     PickNik Robotics: bodies and joints renamed to match robotiq_description's
     URDF; each body's frame, and the direction of each joint the URDF also has,
-    re-expressed to match that URDF without moving the simulated geometry;
-    mounted on the Gen3 bracelet; gravity compensation added; and the actuator
-    named after the URDF's robotiq_85_left_knuckle_joint.
+    re-expressed to match that URDF without moving the simulated geometry, which
+    flips the signs of the right knuckle in the tendon and the equality; mounted
+    on the Gen3 bracelet; gravity compensation added; and Menagerie's general
+    actuator, which takes a scaled command, replaced by a position actuator
+    commanded in radians of the URDF's robotiq_85_left_knuckle_joint and named
+    after it.
 
     Everything outside the gripper must match gen3_7dof.xml;
     test/test_mujoco_models.py checks that.
@@ -738,19 +741,8 @@
     </body>
   </worldbody>
 
-  <!--
-    The real Gen3 tracks with its own joint controllers, so these actuators are
-    stiff and critically damped, as the MoveIt Pro MuJoCo tuning guide advises
-    for arms with an onboard controller. A position actuator's damping acts on
-    the joint's velocity, not on its tracking error, so a joint moving at v trails
-    its command by about (kv + damping) / kp * v; the gains keep that under
-    JTAC's default_path_tolerance at the joint limits' full speed.
-    kv is what dampratio="1" compiles to in MuJoCo 3.6, written out because
-    MuJoCo 3.17 (MoveIt Pro 10.3) derives about half the damping for joints 1-4
-    from dampratio, and joints 1 and 3, coaxial at Home, then ring past the
-    tolerance. test/test_arm_tracking.py replays moves out of Home and fails if
-    the arm does not track them.
-  -->
+  <!-- Arm actuators: the same as gen3_7dof.xml, which gives the reason for the gains.
+       test/test_mujoco_models.py checks that the two match. -->
   <actuator>
     <position
       class="kinova"
@@ -819,12 +811,8 @@
     />
   </contact>
 
-  <!--
-    This adds stability to the model by having a tendon that distributes the forces between both
-    joints, such that the equality constraint doesn't have to do that much work in order to equalize
-    both joints. Since both joints share the same sign, we split the force between both equally by
-    setting coef=0.5
-  -->
+  <!-- The tendon shares the actuator force equally between the two knuckles. The right
+       knuckle turns the other way, so its coefficient has the opposite sign. -->
   <tendon>
     <fixed name="split">
       <joint joint="robotiq_85_right_knuckle_joint" coef="-0.5" />

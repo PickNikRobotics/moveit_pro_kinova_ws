@@ -5,7 +5,9 @@
 
   <description>
     Mock-hardware boilerplate configuration for a Kinova Gen3 7DoF arm with the
-    integrated wrist Vision Module. No gripper or external sensors are mounted.
+    integrated wrist Vision Module. No gripper is mounted by default; the
+    Robotiq 2F-85 is an opt-in gripper urdf_param. No external sensors are
+    mounted.
   </description>
 
   <maintainer email="david.yackzan@picknik.ai">David Yackzan</maintainer>
