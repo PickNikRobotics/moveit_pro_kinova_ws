@@ -11,8 +11,11 @@
 
 namespace moveit_studio::kinova_pstop_manager
 {
+// Log through the node's own logger (get_logger()), never a standalone
+// rclcpp::get_logger(): only a node's logger is published on /rosout, which
+// `moveit_pro logs` (rqt_console) and other /rosout subscribers read. The web UI
+// does not show /rosout messages as toasts.
 constexpr auto kNodeName = "protective_stop_manager";
-static const auto kLogger = rclcpp::get_logger(kNodeName);
 constexpr auto kSwitchControllerService = "/controller_manager/switch_controller";
 constexpr auto kRecoveryServiceName = "recover_from_protective_stop";
 constexpr auto kFaultStatusTopic = "~/robot_fault_status";
@@ -38,7 +41,7 @@ constexpr auto kParameterControllersDefaultActive = "controllers_default_active"
 constexpr auto kParameterControllersDefaultNotActive = "controllers_default_not_active";
 
 ProtectiveStopManager::ProtectiveStopManager(const rclcpp::NodeOptions& options)
-  : rclcpp::Node("protective_stop_manager", options)
+  : rclcpp::Node(kNodeName, options)
   , reentrant_callback_group_(create_callback_group(rclcpp::CallbackGroupType::Reentrant))
   , recovery_service_(create_service<std_srvs::srv::Trigger>(
         kRecoveryServiceName,
@@ -98,7 +101,7 @@ void ProtectiveStopManager::recoverFromProtectiveStop(const std_srvs::srv::Trigg
   // Deactivate currently-active controllers.
   // This is needed to prevent any controllers from commanding the robot hardware to a stale position when the Kinova
   // enabled again
-  RCLCPP_INFO_STREAM(kLogger, "Deactivating all controllers...");
+  RCLCPP_INFO_STREAM(get_logger(), "Deactivating all controllers...");
   if (indicateUnavailableService(switch_controller_client_, response))
   {
     return;
@@ -119,7 +122,7 @@ void ProtectiveStopManager::recoverFromProtectiveStop(const std_srvs::srv::Trigg
     const auto msg = std::string("Timed out waiting for response from `") +
                      switch_controller_client_->get_service_name() +
                      "` service. You may need to restart the robot drivers manually.";
-    RCLCPP_ERROR_STREAM(kLogger, msg);
+    RCLCPP_ERROR_STREAM(get_logger(), msg);
     response->success = false;
     response->message = msg;
     return;
@@ -127,7 +130,7 @@ void ProtectiveStopManager::recoverFromProtectiveStop(const std_srvs::srv::Trigg
   if (!deactivate_all_controllers_future.get()->ok)
   {
     const auto msg = "Failed to deactivate robot controllers.";
-    RCLCPP_ERROR_STREAM(kLogger, msg);
+    RCLCPP_ERROR_STREAM(get_logger(), msg);
     response->success = false;
     response->message = msg;
     return;
@@ -135,7 +138,7 @@ void ProtectiveStopManager::recoverFromProtectiveStop(const std_srvs::srv::Trigg
 
   // Reactivate controllers set in the site config as active by default.
   // This resets the state of the robot controllers to match the state it was in at startup.
-  RCLCPP_INFO_STREAM(kLogger, "Reactivating default controllers...");
+  RCLCPP_INFO_STREAM(get_logger(), "Reactivating default controllers...");
   auto activate_default_controllers_request = std::make_shared<SwitchController::Request>();
 #ifdef ROS_DISTRO_JAZZY
   activate_default_controllers_request->activate_controllers = active_controller_names;
@@ -151,7 +154,7 @@ void ProtectiveStopManager::recoverFromProtectiveStop(const std_srvs::srv::Trigg
     const auto msg = std::string("Timed out waiting for response from `") +
                      switch_controller_client_->get_service_name() +
                      "` service. You may need to restart the robot drivers manually.";
-    RCLCPP_ERROR_STREAM(kLogger, msg);
+    RCLCPP_ERROR_STREAM(get_logger(), msg);
     response->success = false;
     response->message = msg;
     return;
@@ -159,14 +162,14 @@ void ProtectiveStopManager::recoverFromProtectiveStop(const std_srvs::srv::Trigg
   if (!activate_default_controllers_future.get()->ok)
   {
     const auto msg = "Failed to activate default robot controllers.";
-    RCLCPP_ERROR_STREAM(kLogger, msg);
+    RCLCPP_ERROR_STREAM(get_logger(), msg);
     response->success = false;
     response->message = msg;
     return;
   }
 
   // reset fault
-  RCLCPP_INFO_STREAM(kLogger, "Resetting fault on the robot...");
+  RCLCPP_INFO_STREAM(get_logger(), "Resetting fault on the robot...");
   if (indicateUnavailableService(fault_reset_client_, response))
   {
     return;
@@ -178,7 +181,7 @@ void ProtectiveStopManager::recoverFromProtectiveStop(const std_srvs::srv::Trigg
   {
     const auto msg = std::string("Timed out waiting for response from `") + fault_reset_client_->get_service_name() +
                      "` service. You may need to restart the robot drivers manually.";
-    RCLCPP_ERROR_STREAM(kLogger, msg);
+    RCLCPP_ERROR_STREAM(get_logger(), msg);
     response->success = false;
     response->message = msg;
     return;
@@ -186,7 +189,7 @@ void ProtectiveStopManager::recoverFromProtectiveStop(const std_srvs::srv::Trigg
   if (!reset_fault_future.get()->success)
   {
     const auto msg = "Failed to reset robot fault.";
-    RCLCPP_ERROR_STREAM(kLogger, msg);
+    RCLCPP_ERROR_STREAM(get_logger(), msg);
     response->success = false;
     response->message = msg;
     return;
@@ -202,7 +205,7 @@ bool ProtectiveStopManager::indicateUnavailableService(rclcpp::ClientBase::Share
   }
 
   const auto msg = std::string("`") + client->get_service_name() + "` service is not ready.";
-  RCLCPP_ERROR_STREAM(kLogger, msg);
+  RCLCPP_ERROR_STREAM(get_logger(), msg);
   if (response)
   {
     response->success = false;
@@ -235,7 +238,7 @@ void ProtectiveStopManager::publishFaultStatus()
   const auto since_startup = (steady_clock_.now() - start_time_).seconds();
   if (!fault_status_received_ && since_startup < startup_grace_period_sec_)
   {
-    RCLCPP_WARN_STREAM_THROTTLE(kLogger, *this->get_clock(), 5000,
+    RCLCPP_WARN_STREAM_THROTTLE(get_logger(), *this->get_clock(), 5000,
                                 "Nothing seen yet on " << kFaultTopic << "; holding the fault status back for another "
                                                        << (startup_grace_period_sec_ - since_startup)
                                                        << " s. Protective-stop monitoring is not live yet.");
@@ -246,13 +249,25 @@ void ProtectiveStopManager::publishFaultStatus()
   msg.status = in_fault_ ? moveit_studio_agent_msgs::msg::FaultStatus::RECOVERABLE_FAULT :
                            moveit_studio_agent_msgs::msg::FaultStatus::NORMAL;
 
+  // Before the first message, last_fault_status_update_ is still zero, so this comparison is always
+  // stale and reports the fault. Only the log text differs: a "seconds since" would count from 1970.
   const auto since_last_update = (this->now() - last_fault_status_update_).seconds();
   if (since_last_update >= kWatchdogPeriodSec)
   {
-    RCLCPP_ERROR_STREAM_THROTTLE(kLogger, *this->get_clock(), 5000,
-                                 "No message on " << kFaultTopic << " for " << since_last_update
-                                                  << " s; reporting a non-recoverable fault. Check that the "
-                                                     "fault_controller is active.");
+    if (fault_status_received_)
+    {
+      RCLCPP_ERROR_STREAM_THROTTLE(get_logger(), *this->get_clock(), 5000,
+                                   "No message on " << kFaultTopic << " for " << since_last_update
+                                                    << " s; reporting a non-recoverable fault. Check that the "
+                                                       "fault_controller is active.");
+    }
+    else
+    {
+      RCLCPP_ERROR_STREAM_THROTTLE(get_logger(), *this->get_clock(), 5000,
+                                   "Nothing received on " << kFaultTopic << " within the " << startup_grace_period_sec_
+                                                          << " s startup grace period; reporting a non-recoverable "
+                                                             "fault. Check that the fault_controller is active.");
+    }
     msg.status = moveit_studio_agent_msgs::msg::FaultStatus::NONRECOVERABLE_FAULT;
   }
 
