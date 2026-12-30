@@ -2,8 +2,9 @@
 #
 #  MoveIt Pro robot configuration: Kinova Gen3 7DoF in MuJoCo simulation.
 #
-#  Inherits from kinova_gen3_mock and swaps the arm's ros2_control hardware for
-#  picknik_mujoco_ros/MujocoSystem, simulating description/mujoco/scene.xml.
+#  Inherits from kinova_gen3_mock and swaps the robot's ros2_control hardware for
+#  picknik_mujoco_ros/MujocoSystem, simulating description/mujoco/scene.xml, or
+#  scene_robotiq_2f_85.xml when the gripper urdf_param selects the 2F-85.
 #
 ###############################################################
 

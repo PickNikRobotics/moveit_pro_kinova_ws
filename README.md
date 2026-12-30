@@ -48,11 +48,15 @@ To switch it on, edit `kinova_gen3_mock/config/config.yaml`, or your own copy of
 The `gripper` urdf_param does the rest, in every configuration:
 
 - The URDF adds `robotiq_description`'s 2F-85 links and moves `grasp_link` between the fingertips, 0.15 m out from the gripper base.
-  Every config file that names the tool point uses `grasp_link`, so none of them change.
+  The controller configuration and the SRDF name `grasp_link`, so they do not change.
+  The Move Along Path Objective (`move_along_path.xml`) plans for `end_effector_link`, the wrist flange, so its path does not move out to the fingertips.
 - The SRDF (`config/moveit/picknik_kinova_gen3.srdf.xacro`, which MoveIt Pro processes with the same urdf_params) adds the `gripper` group, `open` and `close` states, the end effector, the mimic joints as passive joints, and collision exclusions for the gripper against itself and the bracelet it is bolted to.
 - The gripper joint's hardware follows `hardware_interface`: mock hardware for `mock`, the MuJoCo model `kinova_gen3_sim` names in `mujoco_model_robotiq_2f_85` for `mujoco`, and the Kortex driver over the internal bus for `physical`.
 
 `robotiq_description` comes from the `ros2_robotiq_gripper` submodule, along with the Robotiq serial driver and `serial`, which this boilerplate does not use.
+
+The gripper connects only through the Kinova internal bus.
+A 2F-85 connected to the computer by USB, as in step 7 of the [Kinova Gen3 Hardware Setup Guide](https://docs.picknik.ai/hardware_guides/robot_arms/kinova_hardware_setup_guide/), is not supported here.
 
 ## Robot credentials and network
 
@@ -98,5 +102,6 @@ They stay on the MoveIt Pro release they were built for and are not migrated whe
   No Objective shipped here sets one; if you add one, it will not protect you.
 - **`grasp_link` sits on the wrist flange face** while no gripper is mounted, so a Cartesian goal placed flat on a surface puts `bracelet_link` geometry in contact with it and reports the goal state in collision.
   Switch on the [Robotiq 2F-85](#robotiq-2f-85-gripper) rather than inventing a fake offset.
+- **Mock and MuJoCo start the 2F-85 in different states.** Mock hardware starts it closed, because `robotiq_description` sets the joint's initial value to its closed position. The keyframe of the MuJoCo gripper scene starts it open.
 - **The `reactivate_gripper` Objective calls `/robotiq_activation_controller/reactivate_gripper`**, a controller for the Robotiq serial driver that no configuration starts, so it fails even with the 2F-85 switched on.
 - **Nothing in CI builds or tests this workspace.** `.github/workflows/format.yaml` runs `pre-commit` only, so `colcon build` and `colcon test` — including `test_config_references.py`, which guards exactly the class of bug that reached this boilerplate — run only when someone runs them locally.

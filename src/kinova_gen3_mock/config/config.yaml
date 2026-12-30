@@ -119,11 +119,9 @@ ros2_control:
     - "joint_trajectory_admittance_controller"
     - "velocity_force_controller"
     - "joint_velocity_controller"
-  # Declared in the shared controller manifest but not started here.
-  # kinova_gen3_hw starts fault_controller, which needs the Kortex hardware's
-  # fault interfaces, and robotiq_gripper_controller starts only with the gripper.
-  # Listing them here tells MoveIt Pro 10.3 and later not to warn at startup that
-  # no list names them.
+  # Declared in the shared manifest but not started here, so MoveIt Pro 10.3+ does
+  # not warn about them. kinova_gen3_hw starts fault_controller (Kortex fault
+  # interfaces); robotiq_gripper_controller starts only with the gripper.
   controllers_not_managed:
     - "fault_controller"
     - "robotiq_gripper_controller"

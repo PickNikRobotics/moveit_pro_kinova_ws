@@ -22,12 +22,8 @@
     <xacro:arg name="isaac_joint_commands" default="/isaac_joint_commands" />
     <xacro:arg name="isaac_joint_states" default="/isaac_joint_states" />
     <xacro:arg name="use_external_cable" default="false" />
-    <!-- Gripper mounted on the wrist:
-           none           no gripper; tool_frame and grasp_link sit at the wrist flange
-           robotiq_2f_85  Robotiq 2F-85 on the Kinova internal bus, as Kinova sells it
-         The gripper joint name and internal-bus wiring follow from this choice.
-         Selecting a gripper also needs its controller activated; see "Robotiq
-         2F-85 gripper" in the workspace README. -->
+    <!-- Wrist gripper: none, or robotiq_2f_85 on the Kinova internal bus. A gripper
+         also needs its controller started; see "Robotiq 2F-85 gripper" in the README. -->
     <xacro:arg name="gripper" default="none" />
     <xacro:property name="gripper" value="$(arg gripper)" />
     <xacro:unless value="${gripper in ['none', 'robotiq_2f_85']}">
@@ -88,13 +84,8 @@
         gripper="${kortex_gripper}"/>
     </xacro:if>
     <xacro:if value="${hardware_interface == 'mujoco'}">
-      <!-- MujocoSystem's startup check poses each URDF joint independently and
-           compares link frames without MuJoCo's equality constraints. The 2F-85's
-           four-bar linkage is closed by one, and its fingertips hang from a
-           different link in the MJCF than in the URDF, so off the constraint the
-           check reports mismatches the simulated gripper never has. Its joints
-           are left out of the check; kinova_gen3_sim's test_mujoco_models.py
-           compares the constrained gripper against the URDF instead. -->
+      <!-- MujocoSystem's startup joint and frame checks skip the 2F-85's moving joints;
+           test_mujoco_models.py checks the gripper instead. See docs/AGENT_COMMENTS.md. -->
       <xacro:property name="mujoco_ignore_joint_validation" value="${'robotiq_85_left_knuckle_joint robotiq_85_right_knuckle_joint robotiq_85_left_inner_knuckle_joint robotiq_85_right_inner_knuckle_joint robotiq_85_left_finger_tip_joint robotiq_85_right_finger_tip_joint' if gripper == 'robotiq_2f_85' else ''}" />
       <xacro:include filename="$(find kinova_gen3_mock)/description/kinova_gen3_mujoco.ros2_control.xacro" />
       <xacro:kinova_gen3_mujoco_ros2_control
@@ -133,13 +124,8 @@
       <origin xyz="0 0 0.0" rpy="0 0 0" />
     </xacro:load_robot>
 
-    <!-- Robotiq 2F-85 on the wrist flange. robotiq_description's own macro is
-         used rather than kortex_description's load_gripper wrapper, which passes a
-         sim_ignition argument the pinned robotiq_description no longer accepts.
-         Only mock hardware gets the gripper's own <ros2_control> block (mock
-         components). On the real arm the gripper joint is part of the Kortex
-         hardware block above (internal bus), and MuJoCo simulates it from the
-         gripper scene the MuJoCo block loads. -->
+    <!-- Robotiq 2F-85 on the wrist flange, from robotiq_description's own macro. Only
+         mock gets the gripper's own <ros2_control> block; see docs/AGENT_COMMENTS.md. -->
     <xacro:if value="${gripper == 'robotiq_2f_85'}">
       <xacro:include filename="$(find robotiq_description)/urdf/robotiq_2f_85_macro.urdf.xacro" />
       <xacro:robotiq_gripper
@@ -153,10 +139,8 @@
       </xacro:robotiq_gripper>
     </xacro:if>
 
-    <!-- grasp_link is the motion-planning tool point that the control, JTAC and
-         SRDF configuration name. With no gripper it is tool_frame at the wrist
-         flange; with the 2F-85 it is between the fingertips, 0.15 m out from the
-         gripper base. -->
+    <!-- grasp_link: the tool point that the controller and SRDF configs name. It is
+         tool_frame without a gripper, and between the 2F-85 fingertips with it. -->
     <link name="$(arg prefix)grasp_link"/>
     <joint name="$(arg prefix)grasp_link_joint" type="fixed">
       <xacro:if value="${gripper == 'none'}">

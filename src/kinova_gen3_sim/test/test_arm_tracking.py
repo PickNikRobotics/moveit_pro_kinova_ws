@@ -29,8 +29,7 @@ import yaml
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 
 MUJOCO_DIR = Path(__file__).resolve().parents[1] / "description" / "mujoco"
-# The 2F-85 adds mass at the wrist, and dampratio derives each actuator's damping
-# from the compiled inertia, so the gripper scene gets its own replay.
+# The 2F-85 adds mass at the wrist, so the gripper scene gets its own replay.
 SCENES = ["scene.xml", "scene_robotiq_2f_85.xml"]
 ARM_JOINTS = [f"joint_{index}" for index in range(1, 8)]
 MOVE_DISTANCE = 0.8

@@ -1,9 +1,6 @@
 <mujoco model="kinova_gen3 environment">
-  <!--
-    The floor, lighting and camera shared by scene.xml and scene_robotiq_2f_85.xml.
-    base_link sits at the world origin on the floor, which is the arm's mounting
-    surface; the URDF models no environment, so neither does this beyond the floor.
-  -->
+  <!-- Floor, lighting, camera and contact defaults for both scenes. The floor at the
+       world origin is the arm's mounting surface; the URDF models no other environment. -->
   <statistic center="0.3 0 0.4" extent="1" />
 
   <default>

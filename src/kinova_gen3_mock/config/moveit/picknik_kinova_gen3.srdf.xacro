@@ -1,12 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--This does not replace URDF, and is not an extension of URDF.
-    This is a format for representing semantic information about the robot structure.
-    A URDF file must exist for this robot as well, where the joints and the links that are referenced are defined.
-
-    This SRDF is the Kinova Gen3 7DoF arm with the integrated wrist Vision Module,
-    plus the Robotiq 2F-85 when the gripper urdf_param selects it. MoveIt Pro
-    processes it with xacro and the same urdf_params as the URDF.
--->
+<!-- Kinova Gen3 7DoF with the wrist Vision Module, plus the Robotiq 2F-85 when the
+     gripper urdf_param selects it. MoveIt Pro runs xacro on it with the URDF's urdf_params. -->
 <robot name="gen3" xmlns:xacro="http://ros.org/wiki/xacro">
     <xacro:arg name="gripper" default="none" />
     <xacro:property name="gripper" value="$(arg gripper)" />
@@ -91,9 +85,8 @@
         <disable_collisions link1="bracelet_link" link2="robotiq_85_right_finger_link" reason="Never"/>
         <disable_collisions link1="bracelet_link" link2="robotiq_85_right_inner_knuckle_link" reason="Never"/>
         <disable_collisions link1="bracelet_link" link2="robotiq_85_right_finger_tip_link" reason="Never"/>
-        <!-- Pairs within the gripper. Its four-bar linkages are one closed chain
-             driven by a single actuator, so these links only move together, and
-             the fingertips touching at full close is expected. -->
+        <!-- Pairs within the gripper: one actuator drives both four-bar linkages, so these
+             links move only together. The fingertips touch at full close. -->
         <disable_collisions link1="robotiq_85_base_link" link2="robotiq_85_left_knuckle_link" reason="Adjacent"/>
         <disable_collisions link1="robotiq_85_base_link" link2="robotiq_85_left_finger_link" reason="Never"/>
         <disable_collisions link1="robotiq_85_base_link" link2="robotiq_85_left_inner_knuckle_link" reason="Adjacent"/>
@@ -123,7 +116,7 @@
         <disable_collisions link1="robotiq_85_left_finger_tip_link" link2="robotiq_85_right_knuckle_link" reason="Never"/>
         <disable_collisions link1="robotiq_85_left_finger_tip_link" link2="robotiq_85_right_finger_link" reason="Never"/>
         <disable_collisions link1="robotiq_85_left_finger_tip_link" link2="robotiq_85_right_inner_knuckle_link" reason="Never"/>
-        <disable_collisions link1="robotiq_85_left_finger_tip_link" link2="robotiq_85_right_finger_tip_link" reason="Never"/>
+        <disable_collisions link1="robotiq_85_left_finger_tip_link" link2="robotiq_85_right_finger_tip_link" reason="User"/>
         <disable_collisions link1="robotiq_85_right_knuckle_link" link2="robotiq_85_right_finger_link" reason="Adjacent"/>
         <disable_collisions link1="robotiq_85_right_knuckle_link" link2="robotiq_85_right_inner_knuckle_link" reason="Never"/>
         <disable_collisions link1="robotiq_85_right_knuckle_link" link2="robotiq_85_right_finger_tip_link" reason="Never"/>
