@@ -11,14 +11,15 @@
 JTAC aborts a trajectory when any joint's measured position strays from the
 command by more than default_path_tolerance, and the arm's MuJoCo position
 actuators lag a moving command in proportion to the joint's speed. These tests
-replay a move between every pair of waypoints at the joint limits' full speed
-and acceleration, sending the command as MujocoSystem does, and fail when that
-lag reaches the tolerance the shared controller configuration sets. They also
-run with the physics clock at 0.75 of the command clock, for a simulation that
-falls behind real time.
+replay moves out of the Home waypoint and back at the joint limits' full speed
+and acceleration: each joint alone, then all seven together, 0.8 rad toward
+zero, which keeps every joint inside its URDF limits (the tightest is 2.09 rad)
+and is long enough to reach full speed. They send the command as MujocoSystem
+does and fail when the lag reaches the tolerance the shared controller
+configuration sets. They also run with the physics clock at 0.75 of the command
+clock, for a simulation that falls behind real time.
 """
 
-import itertools
 from pathlib import Path
 
 import mujoco
@@ -29,6 +30,7 @@ from ament_index_python.packages import get_package_prefix, get_package_share_di
 
 SCENE = Path(__file__).resolve().parents[1] / "description" / "mujoco" / "scene.xml"
 ARM_JOINTS = [f"joint_{index}" for index in range(1, 8)]
+MOVE_DISTANCE = 0.8
 SETTLE_TIME = 0.5
 GOAL_TOLERANCE = 0.01
 
@@ -47,17 +49,27 @@ PATH_TOLERANCE = yaml.safe_load(
 )["joint_trajectory_admittance_controller"]["ros__parameters"]["default_path_tolerance"]
 
 
-def _waypoints() -> dict[str, np.ndarray]:
-    """Arm positions of every shipped waypoint."""
-    waypoints = {}
-    for waypoint in yaml.safe_load(
-        (MOCK_SHARE / "waypoints/waypoints.yaml").read_text()
-    ):
-        positions = dict(
-            zip(waypoint["joint_state"]["name"], waypoint["joint_state"]["position"])
-        )
-        waypoints[waypoint["name"]] = np.array([positions[name] for name in ARM_JOINTS])
-    return waypoints
+def _home() -> np.ndarray:
+    """Arm positions of the Home waypoint."""
+    waypoints = yaml.safe_load((MOCK_SHARE / "waypoints/waypoints.yaml").read_text())
+    home = next(item["joint_state"] for item in waypoints if item["name"] == "Home")
+    positions = dict(zip(home["name"], home["position"]))
+    return np.array([positions[name] for name in ARM_JOINTS])
+
+
+def _moves(home: np.ndarray) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """Moves out of Home and back: each joint alone, then all seven together."""
+    toward_zero = np.where(home > 0, -1.0, 1.0) * MOVE_DISTANCE
+    targets = {
+        name: home + toward_zero * (np.arange(7) == index)
+        for index, name in enumerate(ARM_JOINTS)
+    }
+    targets["all_joints"] = home + toward_zero
+    moves = {}
+    for name, target in targets.items():
+        moves[f"Home->{name}"] = (home, target)
+        moves[f"{name}->Home"] = (target, home)
+    return moves
 
 
 def _trapezoid(start: np.ndarray, target: np.ndarray):
@@ -91,29 +103,29 @@ def _trapezoid(start: np.ndarray, target: np.ndarray):
 
 
 MODEL = mujoco.MjModel.from_xml_path(str(SCENE))
-WAYPOINTS = _waypoints()
+MOVES = _moves(_home())
 
 
-def test_tolerance_and_waypoints_were_found() -> None:
+def test_tolerance_and_moves_were_found() -> None:
     """Guard against the replay silently testing nothing."""
     assert PATH_TOLERANCE > 0
-    assert len(WAYPOINTS) >= 2, WAYPOINTS
+    assert len(MOVES) == 16, sorted(MOVES)
 
 
 @pytest.mark.parametrize("real_time_factor", [1.0, 0.75])
-@pytest.mark.parametrize(
-    "move", list(itertools.permutations(sorted(WAYPOINTS), 2)), ids="->".join
-)
-def test_waypoint_move_tracks_within_path_tolerance(
-    move: tuple[str, str], real_time_factor: float
-) -> None:
+@pytest.mark.parametrize("move", sorted(MOVES))
+def test_move_tracks_within_path_tolerance(move: str, real_time_factor: float) -> None:
     data = mujoco.MjData(MODEL)
     addresses = [MODEL.jnt_qposadr[MODEL.joint(name).id] for name in ARM_JOINTS]
     actuators = [MODEL.actuator(name).id for name in ARM_JOINTS]
-    start, target = WAYPOINTS[move[0]], WAYPOINTS[move[1]]
-    data.qpos[addresses] = start
+    start, target = MOVES[move]
+    for pose in (target, start):
+        data.qpos[addresses] = pose
+        mujoco.mj_forward(MODEL, data)
+        assert (
+            data.ncon == 0
+        ), f"{move} starts or ends in contact, so it would not test tracking"
     data.ctrl[actuators] = start
-    mujoco.mj_forward(MODEL, data)
     duration, reference = _trapezoid(start, target)
 
     peak_error = np.zeros(len(ARM_JOINTS))
