@@ -35,7 +35,7 @@ hardware:
       path: "description/picknik_kinova_gen3.xacro"
     srdf:
       package: "kinova_gen3_mock"
-      path: "config/moveit/picknik_kinova_gen3_base.srdf"
+      path: "config/moveit/picknik_kinova_gen3.srdf.xacro"
     urdf_params:
       - arm: "gen3"
       - dof: "7"
@@ -64,6 +64,10 @@ hardware:
       - connection_inactivity_timeout_ms: "2000"
       # mock, mujoco, or physical; see description/picknik_kinova_gen3.xacro.
       - hardware_interface: "mock"
+      # none, or robotiq_2f_85 for the Robotiq 2F-85 on the Kinova internal bus.
+      # Selecting the gripper also needs robotiq_gripper_controller activated
+      # below; see "Robotiq 2F-85 gripper" in the workspace README.
+      - gripper: "none"
       - fake_sensor_commands: "false"
 
 # This Configures moveit params that are in moveit_config.py
@@ -108,6 +112,8 @@ ros2_control:
   # Load and start these controllers so they can be used immediately.
   controllers_active_at_startup:
     - "joint_state_broadcaster"
+    # Move robotiq_gripper_controller here from controllers_not_managed when the
+    # gripper urdf_param selects robotiq_2f_85.
   controllers_inactive_at_startup:
     - "joint_trajectory_controller"
     - "joint_trajectory_admittance_controller"
@@ -115,10 +121,12 @@ ros2_control:
     - "joint_velocity_controller"
   # Declared in the shared controller manifest but not started here.
   # kinova_gen3_hw starts fault_controller, which needs the Kortex hardware's
-  # fault interfaces. Listing it here tells MoveIt Pro 10.3 and later not to warn
-  # at startup that no list names it.
+  # fault interfaces, and robotiq_gripper_controller starts only with the gripper.
+  # Listing them here tells MoveIt Pro 10.3 and later not to warn at startup that
+  # no list names them.
   controllers_not_managed:
     - "fault_controller"
+    - "robotiq_gripper_controller"
 
 objectives:
   behavior_loader_plugins:
