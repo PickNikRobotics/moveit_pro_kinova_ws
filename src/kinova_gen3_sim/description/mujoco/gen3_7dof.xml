@@ -290,7 +290,11 @@
     the joint's velocity, not on its tracking error, so a joint moving at v trails
     its command by about (kv + damping) / kp * v; the gains keep that under
     JTAC's default_path_tolerance at the joint limits' full speed.
-    test/test_arm_tracking.py replays waypoint moves and fails if they do not.
+    kv is what dampratio="1" compiles to in MuJoCo 3.6, written out because
+    MuJoCo 3.17 (MoveIt Pro 10.3) derives about half the damping for joints 1-4
+    from dampratio, and joints 1 and 3, coaxial at Home, then ring past the
+    tolerance. test/test_arm_tracking.py replays moves out of Home and fails if
+    the arm does not track them.
   -->
   <actuator>
     <position
@@ -298,49 +302,37 @@
       name="joint_1"
       joint="joint_1"
       kp="20000"
-      dampratio="1"
+      kv="25"
     />
     <position
       class="kinova"
       name="joint_2"
       joint="joint_2"
       kp="20000"
-      dampratio="1"
+      kv="336"
     />
     <position
       class="kinova"
       name="joint_3"
       joint="joint_3"
       kp="6000"
-      dampratio="1"
+      kv="9.3"
     />
-    <position
-      class="kinova"
-      name="joint_4"
-      joint="joint_4"
-      kp="6000"
-      dampratio="1"
-    />
+    <position class="kinova" name="joint_4" joint="joint_4" kp="6000" kv="74" />
     <position
       class="kinova"
       name="joint_5"
       joint="joint_5"
       kp="1000"
-      dampratio="1"
+      kv="2.2"
     />
     <position
       class="kinova"
       name="joint_6"
       joint="joint_6"
       kp="1000"
-      dampratio="1"
+      kv="6.1"
     />
-    <position
-      class="kinova"
-      name="joint_7"
-      joint="joint_7"
-      kp="1000"
-      dampratio="1"
-    />
+    <position class="kinova" name="joint_7" joint="joint_7" kp="1000" kv="1" />
   </actuator>
 </mujoco>
