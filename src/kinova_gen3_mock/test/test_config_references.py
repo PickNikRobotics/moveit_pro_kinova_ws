@@ -296,15 +296,21 @@ def test_objectives_load_in_the_objective_editor() -> None:
     Catches the whole class of "the tree runs but the editor returns HTTP 500",
     which no Behavior-registry or config check sees. Skipped where the REST API
     package is unavailable, so this stays runnable outside the product image.
+    The XML is parsed with lxml, as the REST API parses it: the converter calls
+    lxml-only methods such as `xpath()`.
     """
     converter = pytest.importorskip(
         "moveit_studio_rest_api.converters.behavior_tree_converter",
         reason="moveit_studio_rest_api is only present inside the MoveIt Pro image",
     )
+    lxml_etree = pytest.importorskip(
+        "lxml.etree", reason="lxml ships with moveit_studio_rest_api"
+    )
     failures = []
     for path in _objective_files():
         try:
-            converter.BehaviorTreeConverter().from_xml(ET.parse(path).getroot())
+            root = lxml_etree.parse(str(path)).getroot()
+            converter.BehaviorTreeConverter().from_xml(root)
         except Exception as exc:  # noqa: BLE001 - report every offender, not the first
             failures.append(f"{path.name}: {type(exc).__name__}: {exc}")
     assert not failures, "Objectives the editor cannot open:\n  " + "\n  ".join(
