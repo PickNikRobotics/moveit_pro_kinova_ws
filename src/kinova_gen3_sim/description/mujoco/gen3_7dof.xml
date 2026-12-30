@@ -283,13 +283,64 @@
     </body>
   </worldbody>
 
+  <!--
+    The real Gen3 tracks with its own joint controllers, so these actuators are
+    stiff and critically damped, as the MoveIt Pro MuJoCo tuning guide advises
+    for arms with an onboard controller. A position actuator's damping acts on
+    the joint's velocity, not on its tracking error, so a joint moving at v trails
+    its command by about (kv + damping) / kp * v; the gains keep that under
+    JTAC's default_path_tolerance at the joint limits' full speed.
+    test/test_arm_tracking.py replays waypoint moves and fails if they do not.
+  -->
   <actuator>
-    <position class="kinova" name="joint_1" joint="joint_1" kp="800" kv="260" />
-    <position class="kinova" name="joint_2" joint="joint_2" kp="800" kv="260" />
-    <position class="kinova" name="joint_3" joint="joint_3" kp="260" kv="86" />
-    <position class="kinova" name="joint_4" joint="joint_4" kp="260" kv="86" />
-    <position class="kinova" name="joint_5" joint="joint_5" kp="130" kv="45" />
-    <position class="kinova" name="joint_6" joint="joint_6" kp="130" kv="45" />
-    <position class="kinova" name="joint_7" joint="joint_7" kp="130" kv="45" />
+    <position
+      class="kinova"
+      name="joint_1"
+      joint="joint_1"
+      kp="20000"
+      dampratio="1"
+    />
+    <position
+      class="kinova"
+      name="joint_2"
+      joint="joint_2"
+      kp="20000"
+      dampratio="1"
+    />
+    <position
+      class="kinova"
+      name="joint_3"
+      joint="joint_3"
+      kp="6000"
+      dampratio="1"
+    />
+    <position
+      class="kinova"
+      name="joint_4"
+      joint="joint_4"
+      kp="6000"
+      dampratio="1"
+    />
+    <position
+      class="kinova"
+      name="joint_5"
+      joint="joint_5"
+      kp="1000"
+      dampratio="1"
+    />
+    <position
+      class="kinova"
+      name="joint_6"
+      joint="joint_6"
+      kp="1000"
+      dampratio="1"
+    />
+    <position
+      class="kinova"
+      name="joint_7"
+      joint="joint_7"
+      kp="1000"
+      dampratio="1"
+    />
   </actuator>
 </mujoco>

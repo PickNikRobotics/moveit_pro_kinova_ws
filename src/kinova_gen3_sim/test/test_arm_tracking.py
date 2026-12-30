@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+
+# Copyright 2026 PickNik Inc.
+# All rights reserved.
+#
+# Unauthorized copying of this code base via any medium is strictly prohibited.
+# Proprietary and confidential.
+
+"""Tests that the simulated arm follows trajectories within JTAC's path tolerance.
+
+JTAC aborts a trajectory when any joint's measured position strays from the
+command by more than default_path_tolerance, and the arm's MuJoCo position
+actuators lag a moving command in proportion to the joint's speed. These tests
+replay a move between every pair of waypoints at the joint limits' full speed
+and acceleration, sending the command as MujocoSystem does, and fail when that
+lag reaches the tolerance the shared controller configuration sets. They also
+run with the physics clock at 0.75 of the command clock, for a simulation that
+falls behind real time.
+"""
+
+import itertools
+from pathlib import Path
+
+import mujoco
+import numpy as np
+import pytest
+import yaml
+from ament_index_python.packages import get_package_prefix, get_package_share_directory
+
+SCENE = Path(__file__).resolve().parents[1] / "description" / "mujoco" / "scene.xml"
+ARM_JOINTS = [f"joint_{index}" for index in range(1, 8)]
+SETTLE_TIME = 0.5
+GOAL_TOLERANCE = 0.01
+
+# The arm's collision meshes are package:// URIs into kortex_description, which
+# MuJoCo resolves only with MoveIt Pro's resource provider plugin loaded.
+mujoco.mj_loadAllPluginLibraries(
+    str(Path(get_package_prefix("mujoco_package_uri")) / "bin" / "mujoco_plugin")
+)
+
+MOCK_SHARE = Path(get_package_share_directory("kinova_gen3_mock"))
+JOINT_LIMITS = yaml.safe_load(
+    (MOCK_SHARE / "config/moveit/joint_limits.yaml").read_text()
+)["joint_limits"]
+PATH_TOLERANCE = yaml.safe_load(
+    (MOCK_SHARE / "config/control/picknik_kinova_gen3.ros2_control.yaml").read_text()
+)["joint_trajectory_admittance_controller"]["ros__parameters"]["default_path_tolerance"]
+
+
+def _waypoints() -> dict[str, np.ndarray]:
+    """Arm positions of every shipped waypoint."""
+    waypoints = {}
+    for waypoint in yaml.safe_load(
+        (MOCK_SHARE / "waypoints/waypoints.yaml").read_text()
+    ):
+        positions = dict(
+            zip(waypoint["joint_state"]["name"], waypoint["joint_state"]["position"])
+        )
+        waypoints[waypoint["name"]] = np.array([positions[name] for name in ARM_JOINTS])
+    return waypoints
+
+
+def _trapezoid(start: np.ndarray, target: np.ndarray):
+    """A synchronized trapezoidal move at the joint limits' velocity and acceleration."""
+    distance = target - start
+    moving = [index for index, delta in enumerate(distance) if abs(delta) > 1e-6]
+    speed = min(
+        JOINT_LIMITS[ARM_JOINTS[i]]["max_velocity"] / abs(distance[i]) for i in moving
+    )
+    acceleration = min(
+        JOINT_LIMITS[ARM_JOINTS[i]]["max_acceleration"] / abs(distance[i])
+        for i in moving
+    )
+    ramp = min(speed / acceleration, np.sqrt(1.0 / acceleration))
+    speed = ramp * acceleration
+    cruise = max(0.0, (1.0 - acceleration * ramp**2) / speed)
+    duration = 2 * ramp + cruise
+
+    def reference(time: float) -> np.ndarray:
+        if time < ramp:
+            progress = 0.5 * acceleration * time**2
+        elif time < ramp + cruise:
+            progress = 0.5 * acceleration * ramp**2 + speed * (time - ramp)
+        elif time < duration:
+            progress = 1.0 - 0.5 * acceleration * (duration - time) ** 2
+        else:
+            progress = 1.0
+        return start + progress * distance
+
+    return duration, reference
+
+
+MODEL = mujoco.MjModel.from_xml_path(str(SCENE))
+WAYPOINTS = _waypoints()
+
+
+def test_tolerance_and_waypoints_were_found() -> None:
+    """Guard against the replay silently testing nothing."""
+    assert PATH_TOLERANCE > 0
+    assert len(WAYPOINTS) >= 2, WAYPOINTS
+
+
+@pytest.mark.parametrize("real_time_factor", [1.0, 0.75])
+@pytest.mark.parametrize(
+    "move", list(itertools.permutations(sorted(WAYPOINTS), 2)), ids="->".join
+)
+def test_waypoint_move_tracks_within_path_tolerance(
+    move: tuple[str, str], real_time_factor: float
+) -> None:
+    data = mujoco.MjData(MODEL)
+    addresses = [MODEL.jnt_qposadr[MODEL.joint(name).id] for name in ARM_JOINTS]
+    actuators = [MODEL.actuator(name).id for name in ARM_JOINTS]
+    start, target = WAYPOINTS[move[0]], WAYPOINTS[move[1]]
+    data.qpos[addresses] = start
+    data.ctrl[actuators] = start
+    mujoco.mj_forward(MODEL, data)
+    duration, reference = _trapezoid(start, target)
+
+    peak_error = np.zeros(len(ARM_JOINTS))
+    while data.time / real_time_factor < duration:
+        command = reference(data.time / real_time_factor)
+        data.ctrl[actuators] = command
+        mujoco.mj_step(MODEL, data)
+        assert np.isfinite(data.qpos).all() and np.isfinite(data.qvel).all()
+        peak_error = np.maximum(peak_error, np.abs(command - data.qpos[addresses]))
+    settle_end = data.time + SETTLE_TIME
+    while data.time < settle_end:
+        data.ctrl[actuators] = target
+        mujoco.mj_step(MODEL, data)
+
+    assert peak_error.max() < PATH_TOLERANCE, dict(zip(ARM_JOINTS, peak_error.round(4)))
+    goal_error = np.abs(target - data.qpos[addresses])
+    assert goal_error.max() < GOAL_TOLERANCE, dict(zip(ARM_JOINTS, goal_error.round(4)))
