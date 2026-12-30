@@ -113,6 +113,12 @@ ros2_control:
     - "joint_trajectory_admittance_controller"
     - "velocity_force_controller"
     - "joint_velocity_controller"
+  # Declared in the shared controller manifest but not started here.
+  # kinova_gen3_hw starts fault_controller, which needs the Kortex hardware's
+  # fault interfaces. Listing it here tells MoveIt Pro 10.3 and later not to warn
+  # at startup that no list names it.
+  controllers_not_managed:
+    - "fault_controller"
 
 objectives:
   behavior_loader_plugins:

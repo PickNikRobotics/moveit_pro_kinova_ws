@@ -42,11 +42,6 @@ CONTROLLERS_WITHOUT_PARAMETER_BLOCK = frozenset(
     {"joint_state_broadcaster", "fault_controller"}
 )
 
-# Controllers declared in the shared manifest but activated only by the hardware
-# config, so they are legitimately absent from the other configs' startup lists.
-# test_hardware_config_activates_the_fault_controller pins the other side of this.
-HARDWARE_ONLY_CONTROLLERS = frozenset({"fault_controller"})
-
 # Content directories that are knowingly unreachable, mapped to the directories
 # expected to be flagged. Compared for equality, not membership, so an entry that
 # stops being true fails the test instead of quietly masking a regression. See
@@ -173,7 +168,10 @@ def test_no_duplicate_urdf_params(config_package: str) -> None:
 
 @pytest.mark.parametrize("config_package", CONFIG_PACKAGES)
 def test_declared_controllers_are_used(config_package: str) -> None:
-    """Every controller declared in the manifest appears in a startup list.
+    """Every controller declared in the manifest appears in a controller list.
+
+    The lists are the two startup lists and controllers_not_managed, which MoveIt
+    Pro 10.3 and later check the same way, warning at startup about the rest.
 
     The inverse of test_startup_controllers_are_configured. A controller declared
     under controller_manager but named in neither startup list is never loaded, so
@@ -195,14 +193,22 @@ def test_declared_controllers_are_used(config_package: str) -> None:
     named = set(ros2_control.get("controllers_active_at_startup") or []) | set(
         ros2_control.get("controllers_inactive_at_startup") or []
     )
+    # As in MoveIt Pro 10.3's startup check, controllers_not_managed names a
+    # declared controller that MoveIt Pro should not spawn.
+    not_managed = set(ros2_control.get("controllers_not_managed") or [])
+    assert not named & not_managed, (
+        f"{config_package} both starts and does not manage {sorted(named & not_managed)}; "
+        "a config that starts an inherited not-managed controller must also replace "
+        "controllers_not_managed"
+    )
     controller_names = {
         name
         for name, entry in declared.items()
         if isinstance(entry, dict) and "type" in entry
     }
-    unused = controller_names - named - HARDWARE_ONLY_CONTROLLERS
+    unused = controller_names - named - not_managed
     assert not unused, (
-        f"{config_package} declares controllers that no startup list names, so they "
+        f"{config_package} declares controllers that no controller list names, so they "
         f"never load and their parameters are never validated: {sorted(unused)}"
     )
 
