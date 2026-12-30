@@ -312,6 +312,62 @@ def test_objectives_load_in_the_objective_editor() -> None:
     )
 
 
+def _declared_ports(path: Path) -> dict[str, set[str]]:
+    """Ports each Behavior Tree in `path` declares, keyed by tree ID."""
+    root = ET.parse(path).getroot()
+    tree_ids = {tree.get("ID") for tree in root.iter("BehaviorTree")}
+    ports: dict[str, set[str]] = {tree_id: set() for tree_id in tree_ids}
+    for model in root.iter("SubTree"):
+        if model.get("ID") in tree_ids:
+            ports[model.get("ID")] |= {
+                port.get("name")
+                for port in model
+                if port.tag in ("input_port", "output_port", "inout_port")
+            }
+    return ports
+
+
+def test_core_objective_overrides_accept_every_core_port() -> None:
+    """A workspace Objective that reuses a core Objective's ID accepts all its ports.
+
+    The workspace copy replaces the core one everywhere, including inside core
+    Objectives that call it as a Subtree, and a port the copy does not declare is
+    silently dropped. A stale `Move to Joint State` dropped `execution_pipeline`,
+    so every core `... (JTC)` Objective failed, and `require_user_approval`, so
+    motion ran without the approval prompt its caller asked for. Skipped where
+    the core Objectives are not installed.
+    """
+    ament_index = pytest.importorskip(
+        "ament_index_python.packages",
+        reason="ament_index_python is only present in a ROS environment",
+    )
+    try:
+        core_dir = (
+            Path(ament_index.get_package_share_directory("moveit_pro_objectives"))
+            / "objectives"
+        )
+    except ament_index.PackageNotFoundError:
+        pytest.skip("moveit_pro_objectives is only present inside the MoveIt Pro image")
+    core_ports: dict[str, set[str]] = {}
+    for path in core_dir.rglob("*.xml"):
+        core_ports.update(_declared_ports(path))
+    assert core_ports, f"no core Objectives found under {core_dir}"
+
+    offenders = []
+    for path in _objective_files():
+        for tree_id, ports in _declared_ports(path).items():
+            missing = core_ports.get(tree_id, set()) - ports
+            if missing:
+                offenders.append(
+                    f"{path.parent.parent.name}/{path.name} '{tree_id}' "
+                    f"drops {sorted(missing)}"
+                )
+    assert not offenders, (
+        "Objectives override a core Objective but drop ports its callers pass:\n  "
+        + "\n  ".join(offenders)
+    )
+
+
 @pytest.mark.parametrize("config_package", CONFIG_PACKAGES)
 def test_srdf_declares_an_end_effector(config_package: str) -> None:
     """Every config's SRDF declares an end effector, or IMarker teleop draws nothing.
